@@ -1,0 +1,119 @@
+services:
+  # Base de datos para autenticación
+  auth-db:
+    image: mysql:8.0
+    container_name: auth_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: auth_db
+      MYSQL_USER: auth_user
+      MYSQL_PASSWORD: auth_pass123
+    ports:
+      - "3306:3306"
+    volumes:
+      - auth_data:/var/lib/mysql
+      - ./database/scripts/auth:/docker-entrypoint-initdb.d
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - gestion_network
+
+  # Base de datos para gestión de horas
+  hours-db:
+    image: mysql:8.0
+    container_name: hours_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: hours_db
+      MYSQL_USER: hours_user
+      MYSQL_PASSWORD: hours_pass123
+    ports:
+      - "3307:3306"
+    volumes:
+      - hours_data:/var/lib/mysql
+      - ./database/scripts/hours:/docker-entrypoint-initdb.d
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - gestion_network
+
+  # Base de datos para documentos
+  documents-db:
+    image: mysql:8.0
+    container_name: docs_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: documents_db
+      MYSQL_USER: docs_user
+      MYSQL_PASSWORD: docs_pass123
+    ports:
+      - "3308:3306"
+    volumes:
+      - documents_data:/var/lib/mysql
+      - ./database/scripts/documents:/docker-entrypoint-initdb.d
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - gestion_network
+
+  # Base de datos para notificaciones
+  notifications-db:
+    image: mysql:8.0
+    container_name: notify_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: notifications_db
+      MYSQL_USER: notify_user
+      MYSQL_PASSWORD: notify_pass123
+    ports:
+      - "3309:3306"
+    volumes:
+      - notifications_data:/var/lib/mysql
+      - ./database/scripts/notifications:/docker-entrypoint-initdb.d
+    command: --default-authentication-plugin=mysql_native_password
+    networks:
+      - gestion_network
+
+ # PHPMyAdmin
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: gestion_phpmyadmin
+    restart: always
+    environment:
+      PMA_HOSTS: auth_mysql,hours_mysql,docs_mysql,notify_mysql
+      PMA_PORTS: 3306,3306,3306,3306
+      PMA_USER: root
+      PMA_PASSWORD: root123
+    ports:
+      - "8080:80"
+    depends_on:
+      - auth-db
+      - hours-db
+      - documents-db
+      - notifications-db
+    networks:
+      - gestion_network
+
+  # Redis
+  redis:
+    image: redis:alpine
+    container_name: gestion_redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - gestion_network
+
+volumes:
+  auth_data:
+  hours_data:
+  documents_data:
+  notifications_data:
+  redis_data:
+
+networks:
+  gestion_network:
+    driver: bridge

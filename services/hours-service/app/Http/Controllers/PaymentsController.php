@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
+
+class PaymentsController extends Controller
+{
+    public function calculatePayment(Request $request)
+    {
+        $userId = $request->auth->sub;
+        $mes = $request->input('mes');
+        $anio = $request->input('anio');
+
+        if (!$mes || !$anio) {
+            $now = Carbon::now();
+            $mes = $mes ?? $now->month;
+            $anio = $anio ?? $now->year;
+        }
+
+        // Buscar consolidado existente usando query builder
+        $consolidado = DB::connection('payments')
+            ->table('consolidado_asistencias')
+            ->where('docente_id', $userId)
+            ->where('anio', $anio)
+            ->where('mes', $mes)
+            ->first();
+
+        if (!$consolidado) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No hay datos consolidados para este período',
+                'periodo' => [
+                    'mes' => $mes,
+                    'anio' => $anio
+                ]
+            ], 404);
+        }
+
+        // Obtener bonificaciones del período
+        $bonificaciones = DB::connection('payments')
+            ->table('bonificaciones')
+            ->where('docente_id', $userId)
+            ->where('activo', true)
+            ->whereYear('fecha_asignacion', $anio)
+            ->whereMonth('fecha_asignacion', $mes)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'periodo' => [
+                'mes' => $mes,
+                'anio' => $anio
+            ],
+            'resumen' => [
+                'horas_trabajadas' => $consolidado->total_horas_trabajadas,
+                'dias_asistidos' => $consolidado->total_dias_asistidos,
+                'faltas' => $consolidado->total_faltas,
+                'tardanzas' => $consolidado->total_tardanzas,
+                'permisos' => $consolidado->total_permisos,
+                'monto_base' => $consolidado->monto_base_calculado,
+                'bonificaciones' => $consolidado->monto_bonificaciones,
+                'deducciones' => $consolidado->monto_deducciones,
+                'monto_total' => $consolidado->monto_total
+            ],
+            'bonificaciones_detalle' => $bonificaciones->map(function($b) {
+                return [
+                    'tipo' => $b->tipo_bono,
+                    'monto' => $b->monto,
+                    'descripcion' => $b->descripcion
+                ];
+            }),
+            'estado_aprobacion' => [
+                'supervisor' => (bool)$consolidado->aprobado_supervisor,
+                'contabilidad' => (bool)$consolidado->aprobado_contabilidad
+            ]
+        ]);
+    }
+
+    public function getPaymentHistory(Request $request)
+    {
+        $userId = $request->auth->sub;
+
+        $pagos = DB::connection('payments')
+            ->table('pagos')
+            ->where('docente_id', $userId)
+            ->orderBy('fecha_generacion', 'desc')
+            ->limit(12)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'historial' => $pagos->map(function($pago) {
+                return [
+                    'pago_id' => $pago->pago_id,
+                    'numero_boleta' => $pago->numero_boleta,
+                    'periodo_inicio' => $pago->periodo_inicio,
+                    'periodo_fin' => $pago->periodo_fin,
+                    'monto_total' => $pago->monto_total,
+                    'estado' => $pago->estado_pago,
+                    'fecha_pago' => $pago->fecha_pago,
+                    'metodo_pago' => $pago->metodo_pago,
+                    'pdf_url' => $pago->pdf_url
+                ];
+            })
+        ]);
+    }
+
+    public function getBonifications(Request $request)
+    {
+        $userId = $request->auth->sub;
+
+        $bonificaciones = DB::connection('payments')
+            ->table('bonificaciones')
+            ->where('docente_id', $userId)
+            ->where('activo', true)
+            ->orderBy('fecha_asignacion', 'desc')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'bonificaciones' => $bonificaciones
+        ]);
+    }
+
+    public function getPaymentObservations(Request $request)
+    {
+        $userId = $request->auth->sub;
+
+        $observaciones = DB::connection('payments')
+            ->table('observaciones_pago')
+            ->where('docente_id', $userId)
+            ->orderBy('fecha_observacion', 'desc')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'observaciones' => $observaciones
+        ]);
+    }
+}
